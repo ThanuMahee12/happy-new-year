@@ -440,6 +440,45 @@
             to { opacity: 1; transform: scale(1); }
         }
 
+        /* ---------- Name prompt ---------- */
+        :root { --user: var(--gold-hi); }
+
+        .who {
+            margin-top: 34px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 22px;
+        }
+
+        .who input {
+            width: min(340px, 80vw);
+            padding: 12px 4px;
+            font-family: var(--serif);
+            font-size: 2rem;
+            font-weight: 300;
+            text-align: center;
+            color: var(--champagne);
+            background: transparent;
+            border: 0;
+            border-bottom: 1px solid var(--line);
+            outline: none;
+            transition: border-color 0.4s ease;
+        }
+
+        .who input:focus {
+            border-bottom-color: var(--gold);
+        }
+
+        .who input::placeholder {
+            color: var(--muted);
+            font-style: italic;
+        }
+
+        .you {
+            color: var(--user);
+        }
+
         /* ---------- Phone ---------- */
         @media (max-width: 600px) {
             .unit { padding: 20px 4px 18px; }
@@ -465,9 +504,21 @@
     <div class="sweep" id="sweep"></div>
 
     <main>
+        <!-- Name prompt -->
+        <section class="screen" id="welcome">
+            <div class="kicker fade">Welcome</div>
+            <h1 class="headline">
+                <span class="mask"><span style="--d: 0.3s">What is your <em>name</em>?</span></span>
+            </h1>
+            <form class="who fade" style="--d: 0.8s" id="nameForm" autocomplete="off">
+                <input id="nameInput" type="text" maxlength="24" placeholder="Your name" aria-label="Your name" required>
+                <button class="btn" type="submit" style="margin-top: 0">Continue</button>
+            </form>
+        </section>
+
         <!-- Countdown -->
         <section class="screen" id="countdown">
-            <div class="kicker fade">Countdown</div>
+            <div class="kicker fade" id="countKicker">Countdown</div>
 
             <h1 class="headline">
                 <span class="mask"><span style="--d: 0.3s">Something</span></span>
@@ -505,7 +556,7 @@
             <div class="kicker fade">Welcome</div>
 
             <h2 class="headline">
-                <span class="mask"><span style="--d: 0.2s">Happy <em>New Year</em></span></span>
+                <span class="mask"><span style="--d: 0.2s">Happy <em>New Year</em>, <span class="you" id="youName"></span></span></span>
             </h2>
 
             <div class="year" id="celebYear" aria-label="2027"></div>
@@ -541,6 +592,7 @@
             const sk = skyCanvas.getContext('2d');
             const g = fxCanvas.getContext('2d');
 
+            const welcomeEl = $('welcome');
             const countdownEl = $('countdown');
             const celebrateEl = $('celebrate');
             const liftEl = $('lift');
@@ -554,6 +606,11 @@
             const yearCaption = $('yearCaption');
 
             const PALETTE = ['#f3dca2', '#d9b26f', '#ffffff', '#f2c9b0', '#b9c8ff'];
+            // Ten user colors; each person is given one at random and keeps it.
+            const USER_COLORS = [
+                '#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#38d9a9',
+                '#4dabf7', '#748ffc', '#b197fc', '#f783ac', '#e599f7'
+            ];
             const GRAVITY = 0.06;
             const TARGET = new Date(2027, 0, 1, 0, 0, 0).getTime();
             // Add ?preview to the URL to skip the countdown and see the celebration now.
@@ -874,16 +931,56 @@
 
             renderDigits($('celebYear'), '2027', false);
 
-            if (PREVIEW || Date.now() >= TARGET) {
-                showCelebrate();
-            } else {
-                // Hero year rolls over from 2026 to 2027 as the intro lands.
-                renderDigits($('heroYear'), '2026', false);
-                countdownEl.classList.add('show');
-                setTimeout(() => renderDigits($('heroYear'), '2027'), 1100);
-                tick();
-                tickId = setInterval(tick, 250);
+            // ---------- Who are you ----------
+            const store = {
+                get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+                set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } }
+            };
+
+            function colorFor(name) {
+                const key = 'color:' + name.toLowerCase();
+                let c = store.get(key);
+                if (!USER_COLORS.includes(c)) {
+                    c = pick(USER_COLORS);
+                    store.set(key, c);
+                }
+                return c;
             }
+
+            function begin(name) {
+                const color = colorFor(name);
+                document.documentElement.style.setProperty('--user', color);
+                PALETTE.push(color, color);
+                $('youName').textContent = name;
+                $('countKicker').textContent = `Countdown · ${name}`;
+                welcomeEl.classList.remove('show');
+
+                setTimeout(() => {
+                    if (PREVIEW || Date.now() >= TARGET) {
+                        showCelebrate();
+                    } else {
+                        // Hero year rolls over from 2026 to 2027 as the intro lands.
+                        renderDigits($('heroYear'), '2026', false);
+                        countdownEl.classList.add('show');
+                        setTimeout(() => renderDigits($('heroYear'), '2027'), 1100);
+                        tick();
+                        tickId = setInterval(tick, 250);
+                    }
+                }, 700);
+            }
+
+            const nameInput = $('nameInput');
+            nameInput.value = store.get('name') || '';
+            $('nameForm').addEventListener('submit', e => {
+                e.preventDefault();
+                const name = nameInput.value.trim();
+                if (!name) return;
+                store.set('name', name);
+                begin(name);
+            });
+
+            welcomeEl.classList.add('show');
+            setTimeout(() => nameInput.focus(), 900);
         })();
     </script>
 </body>
