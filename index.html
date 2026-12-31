@@ -1251,7 +1251,10 @@
             }
 
             function begin(rawName) {
-                if (isAdmin(rawName)) $('admin').hidden = false;
+                const admin = isAdmin(rawName);
+                if (admin) $('admin').hidden = false;
+                // The admin goes straight to the New Year page; add ?countdown to the URL to test the wait instead.
+                const skipWait = admin && !new URLSearchParams(location.search).has('countdown');
                 const nick = findNickname(rawName);
                 const name = nick || rawName;
                 // Messages use the nickname; anyone else is just "Machan" or "Dude".
@@ -1265,7 +1268,7 @@
                 welcomeEl.classList.remove('show');
 
                 setTimeout(() => {
-                    if (PREVIEW || Date.now() >= TARGET) {
+                    if (PREVIEW || skipWait || Date.now() >= TARGET) {
                         showCelebrate();
                     } else {
                         renderDigits($('heroYear'), '2026', false);
