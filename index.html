@@ -947,7 +947,24 @@
                 return c;
             }
 
-            function begin(name) {
+            // Known names (and spellings) are greeted by their nickname.
+            const NICKNAMES = {
+                'Kutty': ['tharsa', 'yuka', 'yukatharsa'],
+                'Onnan': ['jana', 'jena', 'onnan', 'jananthini'],
+                'Kutty Kunchaan': ['hari', 'harinaash'],
+                'Abi Anna': ['abi', 'abinash']
+            };
+
+            function nicknameFor(name) {
+                const key = name.toLowerCase().replace(/\s+/g, '');
+                for (const [nick, names] of Object.entries(NICKNAMES)) {
+                    if (names.includes(key)) return nick;
+                }
+                return name;
+            }
+
+            function begin(rawName) {
+                const name = nicknameFor(rawName);
                 const color = colorFor(name);
                 document.documentElement.style.setProperty('--user', color);
                 PALETTE.push(color, color);
