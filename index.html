@@ -475,26 +475,14 @@
             font-style: italic;
         }
 
-        .msgpanel {
-            width: min(680px, 92vw);
-            margin-top: 28px;
-            padding: 18px 16px 14px;
-            border: 1px solid var(--line);
-            background: rgba(255, 255, 255, 0.03);
-            border-radius: 4px;
-        }
-
-        .msgpanel .lbl {
-            margin-top: 0;
-        }
-
         .tease {
-            min-height: 2.8em;
-            margin-top: 12px;
+            min-height: 3.2em;
+            width: min(760px, 90vw);
+            margin-top: 30px;
             padding: 0 4px;
             font-family: var(--serif);
             font-style: italic;
-            font-size: clamp(1.15rem, 3vw, 1.5rem);
+            font-size: clamp(1.6rem, 4.6vw, 2.8rem);
             line-height: 1.35;
             color: var(--champagne);
             transition: opacity 0.4s ease, transform 0.4s var(--ease);
@@ -610,6 +598,12 @@
             </form>
         </section>
 
+        <!-- Messages -->
+        <section class="screen" id="messages">
+            <div class="kicker fade">Message <span class="emo">💬</span></div>
+            <p class="tease" id="tease" aria-live="polite"></p>
+        </section>
+
         <!-- Countdown -->
         <section class="screen" id="countdown">
             <div class="kicker fade" id="countKicker">Countdown</div>
@@ -643,10 +637,6 @@
 
             <div class="progress fade" style="--d: 2.2s"><div class="fill" id="yearFill"></div></div>
             <p class="caption fade" style="--d: 2.3s" id="yearCaption"></p>
-            <div class="msgpanel fade" style="--d: 2.5s">
-                <div class="lbl">Message <span class="emo">💬</span></div>
-                <p class="tease" id="tease" aria-live="polite"></p>
-            </div>
         </section>
 
         <!-- Celebration -->
@@ -691,6 +681,7 @@
             const g = fxCanvas.getContext('2d');
 
             const welcomeEl = $('welcome');
+            const messagesEl = $('messages');
             const countdownEl = $('countdown');
             const celebrateEl = $('celebrate');
             const liftEl = $('lift');
@@ -1062,8 +1053,29 @@
                 return list[i];
             }
 
-            function showTease() {
+            // Two full panes alternate until midnight: a typed message, then the countdown.
+            const MESSAGE_MS = 7000;
+            const COUNTDOWN_MS = 10000;
+            let firstCountdown = true;
+
+            function showMessagePane() {
+                if (finaleStarted) return;
+                countdownEl.classList.remove('show');
+                messagesEl.classList.add('show');
                 typeEmoji(teaseEl, nextTease());
+                teaseId = setTimeout(showCountdownPane, MESSAGE_MS);
+            }
+
+            function showCountdownPane() {
+                if (finaleStarted) return;
+                messagesEl.classList.remove('show');
+                countdownEl.classList.add('show');
+                if (firstCountdown) {
+                    firstCountdown = false;
+                    // Hero year rolls over from 2026 to 2027 as the intro lands.
+                    setTimeout(() => renderDigits($('heroYear'), '2027'), 1100);
+                }
+                teaseId = setTimeout(showMessagePane, COUNTDOWN_MS);
             }
 
             function setLift(text) {
@@ -1077,8 +1089,9 @@
                 if (finaleStarted) return;
                 finaleStarted = true;
                 clearInterval(tickId);
-                clearInterval(teaseId);
+                clearTimeout(teaseId);
                 clearInterval(floatId);
+                messagesEl.classList.remove('show');
                 typeRun++;
                 teaseEl.textContent = '';
 
@@ -1182,15 +1195,11 @@
                     if (PREVIEW || Date.now() >= TARGET) {
                         showCelebrate();
                     } else {
-                        // Hero year rolls over from 2026 to 2027 as the intro lands.
                         renderDigits($('heroYear'), '2026', false);
-                        countdownEl.classList.add('show');
-                        setTimeout(() => renderDigits($('heroYear'), '2027'), 1100);
                         tick();
                         tickId = setInterval(tick, 250);
-                        typeEmoji(teaseEl, nextTease());
                         floatId = setInterval(() => floatEmoji(['😂', '🤣', '⏳', '😜', '🎆', '🥳']), 700);
-                        teaseId = setInterval(showTease, 10000);
+                        showMessagePane();
                     }
                 }, 700);
             }
