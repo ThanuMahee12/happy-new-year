@@ -561,6 +561,59 @@
             color: var(--user);
         }
 
+        /* ---------- Admin bar ---------- */
+        #admin {
+            position: fixed;
+            left: 50%;
+            bottom: 14px;
+            transform: translateX(-50%);
+            z-index: 8;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: min(760px, 94vw);
+            padding: 10px 12px;
+            font-size: 0.7rem;
+            color: var(--muted);
+            background: rgba(6, 8, 15, 0.82);
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            backdrop-filter: blur(6px);
+        }
+
+        #admin[hidden] { display: none; }
+
+        #admin .tag {
+            color: var(--gold);
+            font-weight: 600;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+        }
+
+        #admin button {
+            padding: 6px 10px;
+            font: inherit;
+            color: var(--gold-hi);
+            background: transparent;
+            border: 1px solid var(--line);
+            border-radius: 3px;
+            cursor: pointer;
+        }
+
+        #admin button:hover { background: var(--gold); color: var(--ink); }
+
+        #admin input {
+            width: 60px;
+            padding: 5px 6px;
+            font: inherit;
+            color: var(--champagne);
+            background: transparent;
+            border: 1px solid var(--line);
+            border-radius: 3px;
+        }
+
         /* ---------- Phone ---------- */
         @media (max-width: 600px) {
             .unit { padding: 20px 4px 18px; }
@@ -661,6 +714,18 @@
         </section>
     </main>
 
+    <!-- Admin controls (shown only for the project admin) -->
+    <div id="admin" hidden>
+        <span class="tag">Admin</span>
+        <button type="button" data-act="msg">Next message</button>
+        <button type="button" data-act="count">Show countdown</button>
+        <label>Midnight in <input id="adminSecs" type="number" min="1" max="3600" value="60"> s</label>
+        <button type="button" data-act="set">Set</button>
+        <button type="button" data-act="now">Run New Year now</button>
+        <button type="button" data-act="skip">Skip to celebration</button>
+        <button type="button" data-act="reset">Reload</button>
+    </div>
+
     <div id="lift">
         <div class="lift-wrap">
             <svg viewBox="0 0 170 170">
@@ -702,7 +767,7 @@
                 '#4dabf7', '#748ffc', '#b197fc', '#f783ac', '#e599f7'
             ];
             const GRAVITY = 0.06;
-            const TARGET = new Date(2027, 0, 1, 0, 0, 0).getTime();
+            let TARGET = new Date(2027, 0, 1, 0, 0, 0).getTime();
             // Add ?preview to the URL to skip the countdown and see the celebration now.
             const PREVIEW = new URLSearchParams(location.search).has('preview');
             const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -801,6 +866,7 @@
             let wishIndex = 0;
             let teaseId = null;
             let who = '';
+            let knownNick = false;
             let floatId = null;
 
             // ---------- Canvas sizing ----------
@@ -1046,7 +1112,7 @@
             // Random order, never the same line twice in a row.
             let lastTease = -1;
             function nextTease() {
-                const list = teases(who);
+                const list = teases(knownNick ? who : pick(['Machan', 'Dude']));
                 let i;
                 do { i = Math.floor(Math.random() * list.length); } while (i === lastTease);
                 lastTease = i;
@@ -1114,7 +1180,10 @@
                 }, 6000);
             }
 
+            let celebrated = false;
             function showCelebrate() {
+                if (celebrated) return;
+                celebrated = true;
                 countdownEl.classList.remove('show');
                 celebrateEl.classList.add('show');
                 setEmoji(wishText, WISHES[0]);
@@ -1173,16 +1242,20 @@
                 'Abi Anna': ['abi', 'abinash']
             };
 
-            function nicknameFor(name) {
+            function findNickname(name) {
                 const key = name.toLowerCase().replace(/\s+/g, '');
                 for (const [nick, names] of Object.entries(NICKNAMES)) {
                     if (names.includes(key)) return nick;
                 }
-                return name;
+                return null;
             }
 
             function begin(rawName) {
-                const name = nicknameFor(rawName);
+                if (isAdmin(rawName)) $('admin').hidden = false;
+                const nick = findNickname(rawName);
+                const name = nick || rawName;
+                // Messages use the nickname; anyone else is just "Machan" or "Dude".
+                knownNick = !!nick;
                 who = name;
                 const color = colorFor(name);
                 document.documentElement.style.setProperty('--user', color);
@@ -1203,6 +1276,54 @@
                     }
                 }, 700);
             }
+
+            // ---------- Admin controls ----------
+            // Front-end convenience for previewing, not access control.
+            const isAdmin = name => name.toLowerCase().replace(/\s+/g, '') === 'thanumahee';
+
+            function stopCycle() {
+                clearTimeout(teaseId);
+                typeRun++;
+            }
+
+            const adminActs = {
+                msg() {
+                    if (finaleStarted) return;
+                    stopCycle();
+                    showMessagePane();
+                },
+                count() {
+                    if (finaleStarted) return;
+                    stopCycle();
+                    showCountdownPane();
+                },
+                set() {
+                    const n = Math.max(1, Math.min(3600, +$('adminSecs').value || 60));
+                    TARGET = Date.now() + n * 1000;
+                    tick();
+                },
+                now() {
+                    if (finaleStarted) return;
+                    TARGET = Date.now() - 1;
+                    tick();
+                },
+                skip() {
+                    finaleStarted = true;
+                    clearInterval(tickId);
+                    clearInterval(floatId);
+                    stopCycle();
+                    messagesEl.classList.remove('show');
+                    countdownEl.classList.remove('show');
+                    liftEl.classList.remove('on');
+                    showCelebrate();
+                },
+                reset() { location.reload(); }
+            };
+
+            $('admin').addEventListener('click', e => {
+                const act = e.target.closest('button')?.dataset.act;
+                if (act) adminActs[act]();
+            });
 
             const nameInput = $('nameInput');
             nameInput.value = store.get('name') || '';
